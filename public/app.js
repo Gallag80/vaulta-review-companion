@@ -153,6 +153,9 @@ function renderSamples() {
     b.onclick = async () => {
       document.querySelectorAll(".sample").forEach((x) => x.classList.remove("on"));
       b.classList.add("on");
+      // Block "Check" until the new photo has loaded, so the previous photo is never sent by mistake.
+      selected = null;
+      $("check").disabled = true;
       const blob = await (await fetch(`/docs/${id}.jpg`)).blob();
       selected = { dataUrl: await toDataUrl(blob), sampleId: id };
       previewSelected();
@@ -278,6 +281,8 @@ $("file").onchange = async (e) => {
   const f = e.target.files[0];
   if (!f) return;
   document.querySelectorAll(".sample").forEach((x) => x.classList.remove("on"));
+  selected = null;
+  $("check").disabled = true;
   selected = { dataUrl: await shrink(f), sampleId: null };
   previewSelected();
 };
