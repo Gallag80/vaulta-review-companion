@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reviewer view · Vaulta Review Companion</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="topbar">
+  <span class="logo">Vaulta · Review Companion</span>
+  <nav><a href="/">Applicant app</a><a href="/reviewer" class="on">Reviewer</a><a href="/admin">Analytics &amp; evals</a></nav>
+  <span class="tag">Internal KYC Ops view · synthetic data</span>
+</div>
+<div class="wrap">
+  <h1>Manual review queue</h1>
+  <p class="lead">Cases with a document come first. You see the case reason and Claude's pre-check note; the applicant never does. Claude never decides. You do.</p>
+  <div class="split">
+    <div class="card" style="padding:6px 0">
+      <div class="row" style="padding:8px 14px; justify-content:space-between"><b>Queue</b><button class="btn secondary small" id="reload">Reload</button></div>
+      <table><thead><tr><th>Case</th><th>Reason</th><th>Status</th><th>Day</th></tr></thead><tbody id="queue"></tbody></table>
+    </div>
+    <div id="detail" class="card"><p class="muted">Pick a case on the left.</p></div>
+  </div>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const api = async (path, body) => {
+  const res = await fetch("/api/" + path, { method: body ? "POST" : "GET", headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
+  const d = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(d.error || "Error");
+  return d;
+};
+const STATUS = { in_review: ["In review", "blue"], doc_submitted: ["Document in", "amber"], approved: ["Approved", "green"], rejected: ["Rejected", "red"] };
+const RESULT = { ready: ["Ready", "green"], fix: ["Needs fix", "amber"], cannot_read: ["Can't read", "amber"], wrong_document: ["Wrong document", "red"], unchecked: ["Not checked", "blue"] };
+let current = null;
+
+async function loadQueue() {
+  const { cases } = await api("reviewer/cases");
+  $("queue").innerHTML = cases.map((c) => {
+    const [st, col] = STATUS[c.status] || [c.status, ""];
+    return `<tr class="click ${c.id === current ? "on" : ""}" data-id="${esc(c.id)}"><td><b>${esc(c.id)}</b><div class="small muted">${esc(c.legal_name)}${c.tester ? " · " + esc(c.tester) : ""}</div></td><td>${esc(c.case_label)}</td><td><span class="pill ${col}">${st}</span></td><td>${c.days_waited}</td></tr>`;
+  }).join("") || `<tr><td colspan="4" class="muted">No cases yet. Start one in the applicant app.</td></tr>`;
+  document.querySelectorAll("#queue tr.click").forEach((tr) => (tr.onclick = () => openCase(tr.dataset.id)));
+}
+
+async function openCase(id) {
+  current = id;
+  loadQueue();
+  const { case: c, uploads } = await api("reviewer/cases/" + encodeURIComponent(id));
+  const [st, col] = STATUS[c.status] || [c.status, ""];
+  const decided = ["approved", "rejected"].includes(c.status);
+  const ups = uploads.slice().reverse().map((u) => {
+    const [rt, rc] = RESULT[u.result] || [u.result, ""];
+    return `<div class="card" style="margin-top:14px">
+      <div class="row" style="justify-content:space-between">
+        <div><b>Try ${u.attempt}</b> ${u.submitted ? '<span class="pill amber">Sent to you</span>' : '<span class="pill">Not sent</span>'} ${u.send_anyway ? '<span class="pill red">Sent anyway</span>' : ""}</div>
+        <span class="pill ${rc}">AI: ${rt}</span>
+      </div>
+      <img class="docimg" style="margin-top:10px" src="${u.image_data.startsWith("data:image/") ? u.image_data : ""}" alt="Uploaded document">
+      <div class="kv" style="margin-top:10px">
+        <div class="k">Pre-check note</div><div><b>${esc(u.reviewer_note)}</b></div>
+        <div class="k">Applicant saw</div><div>${esc(u.message)}</div>
+        <div class="k">AI time</div><div>${u.latency_ms ? (u.latency_ms / 1000).toFixed(1) + " s" : "—"}${u.fallback ? " · fallback" : ""}</div>
+      </div>
+      <div class="row" style="margin-top:10px">${u.marked_wrong ? '<span class="pill red">You marked this note wrong</span>' : `<input type="text" id="c${u.id}" placeholder="What was wrong? (optional)" style="flex:1;min-width:160px"><button class="btn secondary small" data-wrong="${u.id}">Mark note wrong</button>`}</div>
+    </div>`;
+  }).join("");
+  $("detail").innerHTML = `
+    <div class="row" style="justify-content:space-between"><h2 style="margin:0">${esc(c.id)}</h2><span class="pill ${col}">${st}</span></div>
+    <div class="kv" style="margin-top:12px">
+      <div class="k">Legal name</div><div>${esc(c.legal_name)}</div>
+      <div class="k">Address on file</div><div>${esc(c.address)}</div>
+      <div class="k">Review reason</div><div><b>${esc(c.case_label)}</b> <span class="small muted">(internal only)</span></div>
+      <div class="k">Waiting</div><div>Day ${c.days_waited} · typical range ${esc(c.range_text || "none")}</div>
+      <div class="k">Pattern from</div><div class="small">Vaulta ${esc(c.source_case_id)} (kyc_manual_reviews.csv)</div>
+    </div>
+    <div class="row" style="margin-top:16px">
+      <button class="btn" id="approve" ${decided ? "disabled" : ""}>Approve</button>
+      <button class="btn danger" id="reject" ${decided ? "disabled" : ""}>Reject</button>
+    </div>
+    ${uploads.length ? ups : '<p class="muted" style="margin-top:16px">No document uploaded.</p>'}`;
+  $("approve").onclick = () => decide("approved");
+  $("reject").onclick = () => decide("rejected");
+  document.querySelectorAll("[data-wrong]").forEach((b) => (b.onclick = async () => {
+    const comment = $("c" + b.dataset.wrong).value.trim();
+    await api(`reviewer/uploads/${b.dataset.wrong}/mark-wrong`, { comment });
+    openCase(id);
+  }));
+}
+
+async function decide(decision) {
+  await api(`reviewer/cases/${encodeURIComponent(current)}/decide`, { decision });
+  openCase(current);
+}
+
+$("reload").onclick = loadQueue;
+loadQueue();
+</script>
+</body>
+</html>

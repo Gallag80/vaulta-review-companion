@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vaulta Review Companion</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="topbar">
+  <span class="logo">Vaulta · Review Companion</span>
+  <nav><a href="/" class="on">Applicant app</a><a href="/reviewer">Reviewer</a><a href="/admin">Analytics &amp; evals</a></nav>
+  <span class="tag">Prototype · synthetic Vaulta data only</span>
+</div>
+
+<!-- Start: pick a persona -->
+<div class="wrap" id="start">
+  <h1>Pilot: you are a Vaulta applicant</h1>
+  <p class="lead">Pick the persona card you were given. You have just finished signing up for Vaulta, and a person is reviewing your account. Stay in character and think aloud.</p>
+  <div class="grid personas" id="personas"></div>
+  <div class="card" style="margin-top:18px; max-width:520px">
+    <label class="field" for="tester">Your name or tester number (optional)</label>
+    <input type="text" id="tester" placeholder="e.g. Tester 3">
+    <div class="row" style="margin-top:14px">
+      <button class="btn" id="go" disabled>Start</button>
+      <button class="btn secondary hidden" id="resume">Resume my last case</button>
+    </div>
+  </div>
+</div>
+
+<!-- The app -->
+<div class="wrap hidden" id="app">
+  <div class="stage">
+    <div class="phone">
+      <div class="bar"><span class="logo">Vaulta</span><span class="small muted" id="hello"></span></div>
+
+      <!-- Screen 1: status -->
+      <div class="screen" id="s-status">
+        <div id="status-loading" class="muted"><span class="spinner"></span> Checking your account…</div>
+        <div id="status-body" class="hidden">
+          <div class="status-hero">
+            <div class="eyebrow" id="eyebrow">Account review</div>
+            <h2 id="headline"></h2>
+            <p id="body"></p>
+          </div>
+          <div class="facts" style="margin-top:14px" id="facts">
+            <div class="fact"><div class="k">Usually takes</div><div class="v" id="range"></div></div>
+            <div class="fact"><div class="k">Next update</div><div class="v" id="next"></div></div>
+          </div>
+          <ul class="steps" style="margin-top:14px" id="steps"></ul>
+          <button class="btn block hidden" id="add-doc" style="margin-top:10px"></button>
+          <p class="ai-note" id="ai-note" style="margin-top:12px"></p>
+          <button class="btn secondary small" id="refresh">Refresh</button>
+        </div>
+      </div>
+
+      <!-- Screen 2: add a document + pre-check -->
+      <div class="screen hidden" id="s-upload">
+        <button class="btn secondary small" id="back1" style="align-self:flex-start">← Back</button>
+        <div>
+          <h2 style="margin-bottom:4px">Add a document</h2>
+          <p class="small muted" id="req-doc" style="margin:0"></p>
+        </div>
+        <p class="small" style="margin:0"><b>Pilot:</b> pick one of the sample photos. Please don't upload a real document.</p>
+        <div class="samples" id="samples"></div>
+        <label class="small muted">Or choose a photo from this device: <input type="file" id="file" accept="image/*"></label>
+        <img id="preview" class="preview hidden" alt="Selected photo">
+        <button class="btn block" id="check" disabled>Check this photo</button>
+        <div id="checking" class="hidden muted"><span class="spinner"></span> Checking your photo…</div>
+        <div id="result" class="result hidden"><div class="t" id="result-t"></div><div id="result-m"></div><div class="small muted" id="result-a" style="margin-top:6px"></div></div>
+        <button class="btn block hidden" id="send">Send to reviewer</button>
+        <button class="btn secondary block hidden" id="send-anyway">Send anyway</button>
+      </div>
+
+      <!-- Screen 3: sent -->
+      <div class="screen hidden" id="s-sent">
+        <div class="status-hero">
+          <div class="eyebrow">Document sent</div>
+          <h2>Thanks, we've got it</h2>
+          <p>A person will check your document. We'll update you on your status screen.</p>
+        </div>
+        <button class="btn block" id="to-status">Back to my status</button>
+      </div>
+    </div>
+
+    <div class="side">
+      <div class="card" id="persona-card"></div>
+      <div class="card small">
+        <h3>For the facilitator</h3>
+        <p class="muted" style="margin:0 0 8px">Case <b id="case-id"></b>. This case is saved on the server; reopen this page any time to continue.</p>
+        <button class="btn secondary small" id="switch">Switch persona</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="/app.js"></script>
+</body>
+</html>

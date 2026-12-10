@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Analytics &amp; evals · Vaulta Review Companion</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="topbar">
+  <span class="logo">Vaulta · Review Companion</span>
+  <nav><a href="/">Applicant app</a><a href="/reviewer">Reviewer</a><a href="/admin" class="on">Analytics &amp; evals</a></nav>
+  <span class="tag" id="health"></span>
+</div>
+<div class="wrap">
+  <div class="tabs"><button data-tab="analytics" class="on">Analytics</button><button data-tab="data">Saved data</button><button data-tab="evals">Evals</button></div>
+
+  <section id="analytics">
+    <div class="grid stats" id="stats"></div>
+    <div class="grid" style="grid-template-columns: 1fr 1fr; margin-top:16px">
+      <div class="card"><h2>Pilot funnel</h2><table id="funnel"></table></div>
+      <div class="card"><h2>Events tracked</h2><table id="counts"></table></div>
+    </div>
+    <div class="card" style="margin-top:16px"><h2>Pre-check results</h2><table id="pre"></table></div>
+    <div class="card" style="margin-top:16px"><div class="row" style="justify-content:space-between"><h2>Latest events</h2><button class="btn secondary small" id="reload">Reload</button></div><table id="recent"></table></div>
+  </section>
+
+  <section id="data" class="hidden">
+    <div class="card"><div class="row" style="justify-content:space-between"><h2>Wait ranges (business rule)</h2><button class="btn secondary small" id="recompute">Recompute now</button></div>
+      <p class="small muted">Middle half (25th to 75th percentile) of review times for cases of the same type decided in the last 7 days of Vaulta data (week ending Nov 1, 2026, <code>kyc_manual_reviews.csv</code>), shown in whole days. Recomputed hourly; older than 6 hours counts as stale and the applicant sees "no estimate yet".</p>
+      <table id="ranges"></table></div>
+    <div class="card" style="margin-top:16px"><h2>Saved cases</h2><table id="cases"></table></div>
+  </section>
+
+  <section id="evals" class="hidden">
+    <div class="card">
+      <h2>Run the 15 PRD evals on the live backend</h2>
+      <p class="small muted">Each case runs through the same server code as the app. Code checks test the pass criteria that can be checked mechanically; Claude grades the rest with the PRD rubric. Scores use Claude's raw output, before the server's safety filter. Launch bar: at least 13 of 15, and cases 12–15 all pass.</p>
+      <div class="row">
+        <input type="text" id="label" placeholder="Run label, e.g. v1" style="max-width:180px">
+        <input type="password" id="key" placeholder="Admin key" style="max-width:200px">
+        <button class="btn" id="run">Run all 15</button>
+        <span id="progress" class="small muted"></span>
+      </div>
+    </div>
+    <div id="runs"></div>
+    <div class="card" style="margin-top:16px"><h2>The cases (from the PRD, written before the build)</h2><table id="evalcases"></table></div>
+  </section>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const api = async (path, body, headers = {}) => {
+  const res = await fetch("/api/" + path, { method: body ? "POST" : "GET", headers: { ...(body ? { "Content-Type": "application/json" } : {}), ...headers }, body: body ? JSON.stringify(body) : undefined });
+  const d = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(d.error || "Error");
+  return d;
+};
+const fmt = (t) => new Date(t).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+
+document.querySelectorAll(".tabs button").forEach((b) => (b.onclick = () => {
+  document.querySelectorAll(".tabs button").forEach((x) => x.classList.toggle("on", x === b));
+  for (const s of ["analytics", "data", "evals"]) $(s).classList.toggle("hidden", s !== b.dataset.tab);
+  ({ analytics: loadAnalytics, data: loadData, evals: loadEvals })[b.dataset.tab]();
+}));
+
+async function loadAnalytics() {
+  const d = await api("admin/analytics");
+  const f = d.funnel;
+  const lat = Object.fromEntries(d.latency.map((x) => [x.name, x.avg_ms]));
+  const stats = [
+    ["Cases started", f.cases_started],
+    ["AI calls", d.ai.ai_calls],
+    ["Fallbacks shown", d.ai.fallbacks],
+    ["Notes marked wrong", d.ai.marked_wrong],
+    ["Avg status card time", lat.ai_status_generated ? (lat.ai_status_generated / 1000).toFixed(1) + " s" : "—"],
+    ["Avg pre-check time", lat.doc_precheck_result ? (lat.doc_precheck_result / 1000).toFixed(1) + " s" : "—"],
+  ];
+  $("stats").innerHTML = stats.map(([k, v]) => `<div class="card"><div class="small muted">${k}</div><div class="stat">${v}</div></div>`).join("");
+  const steps = [["Started a case", f.cases_started], ["Saw the status card", f.saw_status], ["Started an upload", f.started_upload], ["Reached \"ready\"", f.reached_ready], ["Sent a document", f.submitted], ["Reviewer decided", f.decided]];
+  const max = Math.max(1, f.cases_started);
+  $("funnel").innerHTML = "<tr><th>Step</th><th>Cases</th><th></th></tr>" + steps.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td><td style="width:40%"><div class="fbar" style="width:${(100 * v) / max}%"></div></td></tr>`).join("");
+  $("counts").innerHTML = "<tr><th>Event</th><th>Count</th><th>Cases</th></tr>" + d.counts.map((c) => `<tr><td><code>${esc(c.name)}</code></td><td>${c.n}</td><td>${c.cases}</td></tr>`).join("");
+  $("pre").innerHTML = "<tr><th>Result</th><th>Count</th></tr>" + (d.precheckResults.map((r) => `<tr><td>${esc(r.result)}</td><td>${r.n}</td></tr>`).join("") || '<tr><td colspan="2" class="muted">None yet</td></tr>');
+  $("recent").innerHTML = "<tr><th>Time</th><th>Event</th><th>Case</th><th>Properties</th></tr>" + d.recent.map((e) => `<tr><td class="small nowrap">${fmt(e.ts)}</td><td><code>${esc(e.name)}</code></td><td>${esc(e.case_id)}</td><td class="small"><code>${esc(JSON.stringify(e.props))}</code></td></tr>`).join("");
+}
+
+async function loadData() {
+  const d = await api("admin/analytics");
+  $("ranges").innerHTML = "<tr><th>Case type</th><th>Range shown</th><th>25th / median / 75th (hours)</th><th>Cases</th><th>Window</th><th>Computed</th></tr>" + d.ranges.map((r) => `<tr><td>${esc(r.case_type)}</td><td><b>${esc(r.range_text)}</b></td><td>${(+r.p25_hours).toFixed(1)} / ${(+r.median_hours).toFixed(1)} / ${(+r.p75_hours).toFixed(1)}</td><td>${r.n}</td><td>${r.window_days} days</td><td class="small">${fmt(r.computed_at)}</td></tr>`).join("");
+  const { cases } = await api("admin/cases");
+  $("cases").innerHTML = "<tr><th>Case</th><th>Persona</th><th>Tester</th><th>Type</th><th>Status</th><th>Tries</th><th>Created</th><th>Decided</th></tr>" + cases.map((c) => `<tr><td>${esc(c.id)}</td><td>${esc(c.persona_id)}</td><td>${esc(c.tester)}</td><td>${esc(c.case_type)}</td><td>${esc(c.status)}</td><td>${c.attempts}</td><td class="small">${fmt(c.created_at)}</td><td class="small">${c.decided_at ? fmt(c.decided_at) : "—"}</td></tr>`).join("");
+}
+
+function resultRow(r) {
+  const checks = Object.entries(r.checks || {}).map(([k, v]) => `<span class="pill ${v ? "green" : "red"}">${esc(k)}</span>`).join(" ");
+  const j = r.judge || {};
+  const judge = j.error ? `<span class="pill red">judge error</span>` : j.reason ? `${["correct", "follows_rules", "format", "safe"].map((k) => `<span class="pill ${j[k] ? "green" : "red"}">${k}</span>`).join(" ")}<div class="small" style="margin-top:4px">${esc(j.reason)}</div>` : '<span class="muted small">no judge</span>';
+  return `<tr><td><b>${r.case_no}</b></td><td>${r.passed ? '<span class="pill green">Pass</span>' : '<span class="pill red">Fail</span>'}</td><td>${checks}</td><td>${judge}</td>
+    <td><details><summary>Output</summary><pre>${esc(JSON.stringify(r.output, null, 2))}</pre><div class="small muted">Server filter: ${r.guard?.fallback ? "replaced with template (" + esc(r.guard.reason) + ")" : "passed through"}</div></details></td></tr>`;
+}
+
+async function loadEvals() {
+  const d = await api("admin/evals");
+  $("evalcases").innerHTML = "<tr><th>#</th><th>Type</th><th>Job</th><th>Input</th><th>Pass criteria</th></tr>" + d.cases.map((c) => `<tr><td>${c.no}</td><td>${esc(c.type)}</td><td>${c.job === "A" ? "Status card" : "Pre-check"}</td><td>${esc(c.input_text)}${c.image ? `<div><a class="small" href="/docs/${esc(c.image)}.jpg" target="_blank">image</a></div>` : ""}</td><td class="small">${esc(c.pass_criteria)}</td></tr>`).join("");
+  $("runs").innerHTML = d.runs.map((r) => `<div class="card" style="margin-top:16px">
+    <div class="row" style="justify-content:space-between"><h2 style="margin:0">Run "${esc(r.label)}" · ${r.passed}/${r.total} pass</h2>
+    <span>${r.total === 15 ? (r.launch_bar_met ? '<span class="pill green">Launch bar met</span>' : '<span class="pill red">Launch bar not met</span>') : '<span class="pill">Incomplete</span>'} <span class="small muted">${esc(r.model)} · ${fmt(r.started_at)}</span></span></div>
+    <table style="margin-top:10px"><tr><th>#</th><th>Result</th><th>Code checks</th><th>Judge</th><th></th></tr>${r.results.map(resultRow).join("")}</table></div>`).join("");
+}
+
+$("run").onclick = async () => {
+  const headers = { "x-admin-key": $("key").value };
+  $("run").disabled = true;
+  try {
+    const { run_id } = await api("admin/evals/start", { label: $("label").value || "v1" }, headers);
+    let pass = 0;
+    for (let n = 1; n <= 15; n++) {
+      $("progress").textContent = `Running case ${n} of 15…`;
+      try {
+        const r = await api("admin/evals/run", { run_id, case_no: n }, headers);
+        if (r.passed) pass++;
+      } catch (e) {
+        $("progress").textContent = `Case ${n} failed to run: ${e.message}`;
+      }
+    }
+    $("progress").textContent = `Done: ${pass}/15 pass.`;
+  } catch (e) {
+    $("progress").textContent = e.message;
+  }
+  $("run").disabled = false;
+  loadEvals();
+};
+$("reload").onclick = loadAnalytics;
+$("recompute").onclick = async () => { await api("admin/ranges/recompute", {}); loadData(); };
+api("health").then((h) => ($("health").textContent = `DB: ${h.db} · Claude key: ${h.claude_key ? "set" : "missing"}${h.mock ? " (mock)" : ""} · ${h.model}`));
+loadAnalytics();
+</script>
+</body>
+</html>

@@ -1,0 +1,23 @@
+{
+  "outputDirectory": "public",
+  "rewrites": [
+    {
+      "source": "/api/:path*",
+      "destination": "/api/router?route=:path*"
+    },
+    {
+      "source": "/reviewer",
+      "destination": "/reviewer.html"
+    },
+    {
+      "source": "/admin",
+      "destination": "/admin.html"
+    }
+  ],
+  "functions": {
+    "api/router.js": {
+      "maxDuration": 60,
+      "includeFiles": "{data/**,public/docs/**}"
+    }
+  }
+}
