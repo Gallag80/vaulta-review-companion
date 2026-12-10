@@ -44,7 +44,7 @@ export default async function handler(req, res) {
   try {
     // Applicant
     if (m === "GET" && route === "health") {
-      return send(res, 200, { ok: true, db: await dbKind(), claude_key: hasKey(), mock: svc.MOCK, model: MODEL });
+      return send(res, 200, { ok: true, db: await dbKind(), claude_key: hasKey(), admin_key_set: Boolean(process.env.ADMIN_KEY), mock: svc.MOCK, model: MODEL, deployed_commit: (process.env.VERCEL_GIT_COMMIT_SHA || "").slice(0, 7) || null });
     }
     if (m === "GET" && route === "personas") return send(res, 200, { personas: svc.personas() });
     if (m === "POST" && route === "cases") return send(res, 200, await svc.createCase(await readBody(req)));
