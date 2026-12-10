@@ -58,5 +58,6 @@ The API key is read only on the server (`lib/claude.js`). It is never sent to th
 - `lib/service.js`: cases, uploads, reviewer actions, events
 - `lib/evals.js`: the 15 eval cases from the PRD and the runner
 - `lib/db.js`: Postgres or PGlite, schema and seed
+- `scripts/dev-server.js`: local server only (Vercel does not use it)
 - `public/`: the three pages (plain HTML/JS), sample documents in `public/docs/`
 - `data/`: Vaulta review history (JSON) and the 5 pilot personas

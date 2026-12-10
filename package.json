@@ -6,8 +6,8 @@
   "type": "module",
   "engines": { "node": ">=20" },
   "scripts": {
-    "dev": "node server.js",
-    "dev:mock": "MOCK_CLAUDE=1 node server.js",
+    "dev": "node scripts/dev-server.js",
+    "dev:mock": "MOCK_CLAUDE=1 node scripts/dev-server.js",
     "docs": "python3 scripts/make_docs.py"
   },
   "dependencies": {
