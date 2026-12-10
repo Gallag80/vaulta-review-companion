@@ -201,8 +201,8 @@ def thumb_over(im, box):
 jordan = ["418 Maple Ave, Apt 3C", "Columbus, OH 43215"]
 save(photo(utility_bill("Jordan Ellis", jordan), seed=1), "jordan_bill_good")
 dark = photo(utility_bill("Jordan Ellis", jordan), seed=2)
-dark = ImageEnhance.Brightness(dark).enhance(0.28)
-dark = ImageEnhance.Contrast(dark).enhance(0.55).filter(ImageFilter.GaussianBlur(2.2))
+dark = ImageEnhance.Brightness(dark).enhance(0.13)
+dark = ImageEnhance.Contrast(dark).enhance(0.45).filter(ImageFilter.GaussianBlur(5))
 save(dark, "jordan_bill_dark")
 save(photo(bank_statement("Jordan Ellis", ["77 Oak Grove Rd", "Dublin, OH 43017"]), seed=3), "jordan_old_statement")
 
