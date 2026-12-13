@@ -19,8 +19,8 @@
   <p class="lead">Pick the persona card you were given. You have just finished signing up for Vaulta, and a person is reviewing your account. Stay in character and think aloud.</p>
   <div class="grid personas" id="personas"></div>
   <div class="card" style="margin-top:18px; max-width:520px">
-    <label class="field" for="tester">Your name or tester number (optional)</label>
-    <input type="text" id="tester" placeholder="e.g. Tester 3">
+    <label class="field" for="tester">Tester number (optional, no names please)</label>
+    <input type="number" id="tester" min="1" max="99" placeholder="e.g. 3">
     <div class="row" style="margin-top:14px">
       <button class="btn" id="go" disabled>Start</button>
       <button class="btn secondary hidden" id="resume">Resume my last case</button>
