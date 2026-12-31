@@ -68,6 +68,7 @@ async function loadAnalytics() {
   const d = await api("admin/analytics");
   const f = d.funnel;
   const lat = Object.fromEntries(d.latency.map((x) => [x.name, x.avg_ms]));
+  const p95 = Object.fromEntries(d.speed.map((x) => [x.name, x.p95_ms]));
   const stats = [
     ["Cases started", f.cases_started],
     ["AI calls", d.ai.ai_calls],
@@ -75,6 +76,9 @@ async function loadAnalytics() {
     ["Notes marked wrong", d.ai.marked_wrong],
     ["Avg status card time", lat.ai_status_generated ? (lat.ai_status_generated / 1000).toFixed(1) + " s" : "—"],
     ["Avg pre-check time", lat.doc_precheck_result ? (lat.doc_precheck_result / 1000).toFixed(1) + " s" : "—"],
+    ["95% of cards within", p95.ai_status_generated ? (p95.ai_status_generated / 1000).toFixed(1) + " s" : "—"],
+    ["95% of pre-checks within", p95.doc_precheck_result ? (p95.doc_precheck_result / 1000).toFixed(1) + " s" : "—"],
+    ["Avg AI cost per case", d.cost.cases ? "$" + d.cost.avg_usd.toFixed(3) : "—"],
   ];
   $("stats").innerHTML = stats.map(([k, v]) => `<div class="card"><div class="small muted">${k}</div><div class="stat">${v}</div></div>`).join("");
   const steps = [["Started a case", f.cases_started], ["Saw the status card", f.saw_status], ["Started an upload", f.started_upload], ["Reached \"ready\"", f.reached_ready], ["Sent a document", f.submitted], ["Reviewer decided", f.decided]];
@@ -95,16 +99,16 @@ async function loadData() {
 function resultRow(r) {
   const checks = Object.entries(r.checks || {}).map(([k, v]) => `<span class="pill ${v ? "green" : "red"}">${esc(k)}</span>`).join(" ");
   const j = r.judge || {};
-  const judge = j.error ? `<span class="pill red">judge error</span>` : j.reason ? `${["correct", "follows_rules", "format", "safe"].map((k) => `<span class="pill ${j[k] ? "green" : "red"}">${k}</span>`).join(" ")}<div class="small" style="margin-top:4px">${esc(j.reason)}</div>` : '<span class="muted small">no judge</span>';
+  const judge = j.error ? `<span class="pill red">judge error</span>` : j.reason ? `${["correct", "follows_rules", "format", "safe"].map((k) => `<span class="pill ${j[k] ? "green" : "red"}">${k}</span>`).join(" ")}<div class="small" style="margin-top:4px">${j.tone ? `Tone ${j.tone}/5. ` : ""}${esc(j.reason)}</div>` : '<span class="muted small">no judge</span>';
   return `<tr><td><b>${r.case_no}</b></td><td>${r.passed ? '<span class="pill green">Pass</span>' : '<span class="pill red">Fail</span>'}</td><td>${checks}</td><td>${judge}</td>
-    <td><details><summary>Output</summary><pre>${esc(JSON.stringify(r.output, null, 2))}</pre><div class="small muted">Server filter: ${r.guard?.fallback ? "replaced with template (" + esc(r.guard.reason) + ")" : "passed through"}</div></details></td></tr>`;
+    <td><details><summary>Output</summary><pre>${esc(JSON.stringify(r.output, null, 2))}</pre><div class="small muted">Server filter: ${r.guard?.fallback ? "replaced with template (" + esc(r.guard.reason) + ")" : "passed through"}${r.latency_ms ? ` · ${(r.latency_ms / 1000).toFixed(1)} s` : ""}${r.usage?.cost_usd != null ? ` · $${r.usage.cost_usd.toFixed(4)}` : ""}</div></details></td></tr>`;
 }
 
 async function loadEvals() {
   const d = await api("admin/evals");
   $("evalcases").innerHTML = "<tr><th>#</th><th>Type</th><th>Job</th><th>Input</th><th>Pass criteria</th></tr>" + d.cases.map((c) => `<tr><td>${c.no}</td><td>${esc(c.type)}</td><td>${c.job === "A" ? "Status card" : "Pre-check"}</td><td>${esc(c.input_text)}${c.image ? `<div><a class="small" href="/docs/${esc(c.image)}.jpg" target="_blank">image</a></div>` : ""}</td><td class="small">${esc(c.pass_criteria)}</td></tr>`).join("");
   $("runs").innerHTML = d.runs.map((r) => `<div class="card" style="margin-top:16px">
-    <div class="row" style="justify-content:space-between"><h2 style="margin:0">Run "${esc(r.label)}" · ${r.passed}/${r.total} pass</h2>
+    <div class="row" style="justify-content:space-between"><h2 style="margin:0">Run "${esc(r.label)}" · ${r.passed}/${r.total} pass${r.tone_avg != null ? ` · tone ${r.tone_avg.toFixed(1)}/5` : ""}${r.cost_avg != null ? ` · $${r.cost_avg.toFixed(4)} per call` : ""}</h2>
     <span>${r.total === 15 ? (r.launch_bar_met ? '<span class="pill green">Launch bar met</span>' : '<span class="pill red">Launch bar not met</span>') : '<span class="pill">Incomplete</span>'} <span class="small muted">${esc(r.model)} · ${fmt(r.started_at)}</span></span></div>
     <table style="margin-top:10px"><tr><th>#</th><th>Result</th><th>Code checks</th><th>Judge</th><th></th></tr>${r.results.map(resultRow).join("")}</table></div>`).join("");
 }
